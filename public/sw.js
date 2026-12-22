@@ -1,12 +1,13 @@
 /* ============================================================
-   MyLabourRights — Service Worker v3
-   App shell: stale-while-revalidate (fast load, never stuck on old build).
+   MyLabourRights — Service Worker
+   App shell: network first (a new deploy shows on the next visit), with the
+   cached copy when offline or when the network takes over 3 seconds.
    Static assets: cache-first. Google Fonts: stale-while-revalidate.
    AI/payment API: network-only with graceful offline fallback.
    Bump CACHE_VERSION whenever you deploy a new build.
    ============================================================ */
 
-const CACHE_VERSION = 'mlr-v4';
+const CACHE_VERSION = 'mlr-v6';
 const SHELL_CACHE   = CACHE_VERSION + '-shell';
 const FONT_CACHE    = CACHE_VERSION + '-fonts';
 const DATA_CACHE    = CACHE_VERSION + '-data';
@@ -54,29 +55,9 @@ const isFont = (url) =>
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  /* ── Netlify functions (AI / payment / auth) — network-only ── */
-  if (url.pathname.startsWith('/.netlify/functions/')) {
-    event.respondWith(
-      fetch(event.request).catch(() => {
-        /* Graceful offline response for AI calls */
-        if (url.pathname.includes('/ai')) {
-          return new Response(
-            JSON.stringify({
-              text: "You're offline. Lee is running in offline mode — your case guidance continues using the built-in system.",
-              followUp: null, evidence: [], successRate: null,
-              validity: null, escalate: null, offline: true,
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
-        return new Response(
-          JSON.stringify({ error: 'offline', message: "You're offline. This action needs a connection." }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } }
-        );
-      })
-    );
-    return;
-  }
+  /* Netlify functions (AI, payment): straight to the network. When offline the
+     request fails and the app itself switches to its built-in guidance. */
+  if (url.pathname.startsWith('/.netlify/')) return;
 
   if (event.request.method !== 'GET') return;
 
@@ -96,24 +77,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  /* ── App shell — stale-while-revalidate ───────────────────── */
+  /* ── App shell — network first, cache as fallback ─────────── */
   if (isShell(url) || event.request.mode === 'navigate') {
-    event.respondWith(
-      caches.open(SHELL_CACHE).then(async (cache) => {
-        const cached  = await cache.match('./index.html');
-        const network = fetch('./index.html').then((response) => {
-          if (response && response.status === 200) {
-            cache.put('./index.html', response.clone());
-            /* Notify open tabs that a new version is ready */
-            self.clients.matchAll().then((cs) =>
-              cs.forEach((c) => c.postMessage({ type: 'sw-updated' }))
-            );
-          }
-          return response;
-        }).catch(() => cached);
-        return cached || network;
-      })
-    );
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      const network = fetch('./index.html', { cache: 'no-cache' }).then((res) => {
+        if (res && res.ok) cache.put('./index.html', res.clone());
+        return res;
+      });
+      const cached = await cache.match('./index.html');
+      if (!cached) return network;
+      const slow = new Promise((resolve) => setTimeout(() => resolve(cached), 3000));
+      return Promise.race([network.then((r) => (r && r.ok ? r : cached)).catch(() => cached), slow]);
+    })());
     return;
   }
 
@@ -123,7 +99,9 @@ self.addEventListener('fetch', (event) => {
       cache.match(event.request).then((cached) => {
         if (cached) return cached;
         return fetch(event.request).then((response) => {
-          if (response && response.status === 200) {
+          // a missing file is answered with the app page: do not cache that as an asset
+          const html = (response.headers.get('content-type') || '').includes('text/html');
+          if (response && response.status === 200 && !html && url.origin === location.origin) {
             cache.put(event.request, response.clone());
           }
           return response;

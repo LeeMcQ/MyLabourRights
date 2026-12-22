@@ -11,6 +11,7 @@
    published -> auto-shared to LinkedIn / Facebook.
 
    ENV VARS (Netlify dashboard):
+     ADMIN_TOKEN           - required, 16+ characters; the admin panel sends it
      GEMINI_API_KEY        - for drafting (free)
      APPROVAL_EMAIL        - the address drafts are sent to (yours)
      RESEND_API_KEY        - from https://resend.com (free tier) for email
@@ -24,7 +25,8 @@
    admin panel (admin/index.html) drives this function.
    ============================================================ */
 
-const Models = require('./_shared/models');
+const crypto = require('crypto');
+const Models = require('./models');
 
 async function aiDraft(topic) {
   const key = process.env.GEMINI_API_KEY;
@@ -105,17 +107,23 @@ async function postToSocial(post, siteUrl) {
   return results;
 }
 
+/* Drafting costs money and publishing posts to your Facebook page, so every
+   call needs the ADMIN_TOKEN you set in Netlify. No token set = switched off. */
+function isAdmin(event) {
+  const want = Buffer.from(process.env.ADMIN_TOKEN || '');
+  const got = Buffer.from(String((event.headers || {})['x-admin-token'] || ''));
+  return want.length >= 16 && want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+
 exports.handler = async (event) => {
-  Models.connectBlobs(event);
   const headers = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Content-Type': 'application/json',
   };
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers };
   if (event.httpMethod !== 'POST')
     return { statusCode: 405, headers, body: JSON.stringify({ error: 'method' }) };
+  if (!isAdmin(event))
+    return { statusCode: 401, headers, body: JSON.stringify({ error: 'admin token missing or wrong' }) };
 
   let body;
   try { body = JSON.parse(event.body || '{}'); }

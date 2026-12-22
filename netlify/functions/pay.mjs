@@ -1,0 +1,4 @@
+import adapt from '../lib/adapt.js';
+import fn from '../lib/pay.js';
+
+export default adapt(fn.handler);
