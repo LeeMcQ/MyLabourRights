@@ -154,6 +154,13 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--forest);
 
 <script>
 const API = '/.netlify/functions/blog';
+/* The ADMIN_TOKEN set in Netlify. Kept for this browser tab only. */
+function adminHeaders(){
+  let t = sessionStorage.getItem('mlr-admin') || '';
+  if(!t){ t = (prompt('Admin token (ADMIN_TOKEN in Netlify)') || '').trim(); if(t) sessionStorage.setItem('mlr-admin', t); }
+  return {'Content-Type':'application/json','X-Admin-Token':t};
+}
+const escHtml = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $ = id => document.getElementById(id);
 const published = [];
 
@@ -169,10 +176,11 @@ $('genBtn').onclick = async () => {
   $('genBtn').innerHTML = '<span class="spin"></span> Writing...';
   $('genBtn').disabled = true;
   try{
-    const res = await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
+    const res = await fetch(API,{method:'POST',headers:adminHeaders(),
       body:JSON.stringify({action:'draft',topic})});
     const data = await res.json();
-    if(data.error){
+    if(res.status===401){ sessionStorage.removeItem('mlr-admin'); setStatus($('genStatus'),'Wrong or missing admin token.','err'); }
+    else if(data.error){
       setStatus($('genStatus'),
         'Draft failed: '+data.error+'. Check GEMINI_API_KEY in Netlify.','err');
     } else if(data.post){
@@ -182,8 +190,8 @@ $('genBtn').onclick = async () => {
       $('pSummary').value = data.post.summary || '';
       $('pBody').value = data.post.body || '';
       $('draftBox').innerHTML =
-        '<div class="draft-preview"><h3>'+ (data.post.title||'') +'</h3>'+
-        '<p class="muted">'+ (data.post.summary||'') +'</p></div>';
+        '<div class="draft-preview"><h3>'+ escHtml(data.post.title) +'</h3>'+
+        '<p class="muted">'+ escHtml(data.post.summary) +'</p></div>';
       setStatus($('genStatus'),
         data.emailed ? 'Draft created and emailed to you for approval. Review it below.'
                      : 'Draft created (email not configured). Review it below.','ok');
@@ -212,9 +220,10 @@ $('pubBtn').onclick = async () => {
   $('pubBtn').innerHTML = '<span class="spin"></span> Publishing...';
   $('pubBtn').disabled = true;
   try{
-    const res = await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
+    const res = await fetch(API,{method:'POST',headers:adminHeaders(),
       body:JSON.stringify({action:'publish',post,siteUrl:location.origin})});
     const data = await res.json();
+    if(!res.ok) throw new Error(data.error || 'failed');
     let social = '';
     if(data.social && Object.keys(data.social).length){
       social = ' Social: ' + Object.entries(data.social)

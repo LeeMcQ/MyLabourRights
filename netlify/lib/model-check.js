@@ -17,7 +17,7 @@
    Manual run:  netlify functions:invoke model-check
    ============================================================ */
 
-const Models = require('./_shared/models');
+const Models = require('./models');
 
 async function notify(subject, html) {
   const key = process.env.RESEND_API_KEY;

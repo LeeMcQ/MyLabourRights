@@ -50,14 +50,14 @@ const listCache = { claude: { at: 0, ids: [] }, gemini: { at: 0, ids: [] } };
    before getStore() works (@netlify/blobs v7+). Safe to call every time. */
 function connectBlobs(event) {
   try {
-    const { connectLambda } = require('@netlify/blobs');
+    const { connectLambda } = (globalThis.__mlrBlobs || require('@netlify/blobs'));
     if (event && event.blobs && typeof connectLambda === 'function') connectLambda(event);
   } catch { /* local dev / older runtime */ }
 }
 
 function store() {
   try {
-    const { getStore } = require('@netlify/blobs');
+    const { getStore } = (globalThis.__mlrBlobs || require('@netlify/blobs'));
     return getStore('ai-config');
   } catch { return null; }
 }

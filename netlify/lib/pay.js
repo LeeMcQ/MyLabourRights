@@ -1,7 +1,7 @@
 /* ============================================================
    MyLabourRights Backend — PayFast Payment Function
    POST /.netlify/functions/pay
-   Body: { caseId, caseType, amount, returnUrl }
+   Body: { caseId, caseType, returnUrl }  (the server sets the price)
    Returns: { redirectUrl }  -> frontend redirects user to PayFast
 
    PayFast is South Africa's most common payment gateway and works
@@ -14,24 +14,12 @@
      PAYFAST_MODE          - 'sandbox' for testing, 'live' for real
    ============================================================ */
 
-const crypto = require('crypto');
-
-function buildSignature(data, passphrase) {
-  // PayFast: URL-encode, sort is NOT applied — use insertion order
-  let str = Object.keys(data)
-    .filter(k => data[k] !== '' && data[k] != null)
-    .map(k => `${k}=${encodeURIComponent(String(data[k]).trim()).replace(/%20/g, '+')}`)
-    .join('&');
-  if (passphrase) {
-    str += `&passphrase=${encodeURIComponent(passphrase.trim()).replace(/%20/g, '+')}`;
-  }
-  return crypto.createHash('md5').update(str).digest('hex');
-}
+const { phpEncode, signRequest } = require('./payfast');
 
 /* Origins allowed to call the payment function — must match ai.js. */
 const ALLOWED_ORIGINS = [
-  'https://mylabourights.co.za',
-  'https://www.mylabourights.co.za',
+  'https://mylabourrights.co.za',
+  'https://www.mylabourrights.co.za',
   'https://chipper-manatee-569bf6.netlify.app',
 ];
 
@@ -48,7 +36,7 @@ function corsHeaders(event) {
   };
 }
 
-exports.handler = async (event) => {
+exports.handler = async (event, _ctx, deps = {}) => {
   const headers = corsHeaders(event);
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers };
   if (event.httpMethod !== 'POST')
@@ -62,7 +50,7 @@ exports.handler = async (event) => {
   if (!MID || !MKEY) {
     return {
       statusCode: 200, headers,
-      body: JSON.stringify({ fallback: true, message: 'PayFast not configured — payment is simulated.' }),
+      body: JSON.stringify({ fallback: true, message: 'PayFast is not configured.' }),
     };
   }
 
@@ -70,9 +58,10 @@ exports.handler = async (event) => {
   try { body = JSON.parse(event.body || '{}'); }
   catch { return { statusCode: 400, headers, body: JSON.stringify({ error: 'bad json' }) }; }
 
-  const { caseId, caseType, amount, returnUrl } = body;
-  if (!caseId || !amount)
-    return { statusCode: 400, headers, body: JSON.stringify({ error: 'missing fields' }) };
+  const { caseId, caseType, returnUrl } = body || {};
+  const PRICES = { personal: 199, grievance: 99, offtopic: 100 }; // keep in sync with CASE_TYPES; the server decides the price
+  if (typeof caseId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(caseId) || !Object.hasOwn(PRICES, caseType))
+    return { statusCode: 400, headers, body: JSON.stringify({ error: 'missing or invalid fields' }) };
 
   const host = MODE === 'live'
     ? 'https://www.payfast.co.za/eng/process'
@@ -84,14 +73,19 @@ exports.handler = async (event) => {
     offtopic: 'MyLabourRights — Additional Case (6 months)',
   };
 
-  const SITE = (process.env.URL || 'https://mylabourights.co.za').replace(/\/$/, '');
-  const PRICES = { personal: 199, grievance: 99, offtopic: 100 }; // keep in sync with CASE_TYPES; server is authoritative
-  const serverAmount = PRICES[caseType] != null ? PRICES[caseType] : Number(amount);
-  const safeReturn = (typeof returnUrl === 'string' && returnUrl.startsWith(SITE)) ? returnUrl.split('?')[0] : SITE + '/';
+  const SITE = (process.env.URL || 'https://mylabourrights.co.za').replace(/\/$/, '');
+  const serverAmount = PRICES[caseType];
+  const safeReturn = (typeof returnUrl === 'string' && (returnUrl === SITE || returnUrl.startsWith(SITE + '/'))) ? returnUrl.split('?')[0] : SITE + '/';
   try {
-    const { getStore } = require('@netlify/blobs');
-    await getStore('payments').setJSON(String(caseId), { paid: false, caseType, amount: serverAmount, createdAt: Date.now() });
-  } catch (e) { console.warn('payments store unavailable', e.message); }
+    const store = deps.store || (globalThis.__mlrBlobs || require('@netlify/blobs')).getStore('payments');
+    const old = await store.get(caseId, { type: 'json' });
+    // keep the last confirmed payment, so starting a renewal can never lock a paid case
+    await store.setJSON(caseId, { ...(old && old.paid ? old : { paid: false }), caseType, amount: serverAmount, createdAt: Date.now() });
+  } catch (e) {
+    // Never take money we could not record: the case would stay locked.
+    console.error('payments store unavailable', e.message);
+    return { statusCode: 503, headers, body: JSON.stringify({ error: 'payments_unavailable' }) };
+  }
 
   const data = {
     merchant_id: MID,
@@ -104,10 +98,10 @@ exports.handler = async (event) => {
     item_name: itemNames[caseType] || 'MyLabourRights Case',
     custom_str1: caseType || '',
   };
-  data.signature = buildSignature(data, PASS);
+  data.signature = signRequest(data, PASS);
 
   const query = Object.keys(data)
-    .map(k => `${k}=${encodeURIComponent(data[k])}`)
+    .map(k => `${k}=${phpEncode(data[k])}`)
     .join('&');
 
   return {
