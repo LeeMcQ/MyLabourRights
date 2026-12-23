@@ -5,9 +5,9 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import fs from 'fs';
 import { Blob, File } from 'buffer';
 import { webcrypto } from 'crypto';
-const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 
-export async function loadApp({ now = '2026-12-22T10:00:00+02:00', url = 'https://mylabourrights.co.za/', fetch: f, idb } = {}) {
+export async function loadApp({ now = '2026-12-22T10:00:00+02:00', url = 'https://mylabourrights.co.za/', fetch: f, idb, html = source } = {}) {
   const errors = [];
   const base = new Date(now).getTime(), started = Date.now();
   const dom = new JSDOM(html, {

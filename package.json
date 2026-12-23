@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "dev": "netlify dev",
-    "test": "node tests/syntax.test.mjs && node tests/models.test.mjs && node tests/ai-ratelimit.test.mjs && node tests/server.test.mjs && node tests/engines.test.mjs && node tests/flow.test.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node tests/syntax.test.mjs && node tests/models.test.mjs && node tests/ai-ratelimit.test.mjs && node tests/server.test.mjs && node tests/engines.test.mjs && node tests/flow.test.mjs && node tests/rules.test.mjs",
     "test:engines": "node tests/engines.test.mjs",
     "test:flow": "node tests/flow.test.mjs"
   },
@@ -16,7 +17,9 @@
     "@netlify/blobs": "^8.1.0"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.32",
+    "fake-indexeddb": "^5.0.0",
     "jsdom": "^24.0.0",
-    "fake-indexeddb": "^5.0.0"
+    "lightningcss": "^1.33.0"
   }
 }

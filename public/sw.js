@@ -20,7 +20,7 @@ const CORE_ASSETS = [
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
   './icons/icon-maskable-512.png',
-  './fonts/fraunces-latin-opsz-normal.woff2',
+  './fonts/fraunces-latin-36.woff2',
 ];
 
 self.addEventListener('install', (event) => {

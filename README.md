@@ -120,3 +120,7 @@ that is making it more capable, one piece at a time.
 `SETUP-GUIDE.md` has an **"If something goes wrong"** section at the end with
 the most common issues and fixes. Work through it there first — most problems
 are a missing key or a typo in the Netlify dashboard.
+
+## Build
+
+Edit `public/`. `npm run build` writes the minified site to `dist/`, which is what Netlify publishes. The build opens the finished page and fails if it does not start. Run `npm test` before you push.
