@@ -79,4 +79,11 @@ await a.fill('#auName', 'Thabo M'); await a.fill('#auEmail', 't@x.co.za'); await
 console.log('\nPayment');
 a = await loadApp(); await a.signIn(); await a.intake('dismissed', '2026-12-18'); await a.finish(); a.run('openPaywall(State.cases[0])'); await a.click('#pwPay'); await a.wait(80);
 ok(a.run("State.cases[0].subscription") !== 'paid', 'payments switched off never marks a case paid'); a.close();
+console.log('\nDate check on the home page');
+a = await loadApp(); await a.fill('#clkDate', '2026-12-05');
+ok(/4 January 2027/.test(txt(a, '#clkOut')) && /13 days left/.test(txt(a, '#clkOut')), 'shows the last day without an account');
+await a.click('#heroStart'); await a.click('#googleBtn'); for (let i = 0; i < 4; i++) await a.click('#onbNext');
+await a.fill('#iFree', 'No hearing'); await a.click('#iNext'); await a.until('#iConfirm');
+ok(/04 Jan 2027/.test(txt(a, '#cfDl')), 'the date carries over into the case'); a.close();
+a = await loadApp(); await a.fill('#clkDate', '2027-02-01'); ok(/future/.test(txt(a, '#clkOut')), 'a future date is explained'); a.close();
 summary();
