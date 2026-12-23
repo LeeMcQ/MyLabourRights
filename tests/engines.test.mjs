@@ -82,4 +82,10 @@ for (const t of ['docs', 'notes', 'timeline'])
 for (const [d, want] of [['2026-11-28', true], ['2026-10-01', true], ['2026-12-20', false]])
   eq(run(`!!CaseStrength.compute({disputeKey:'unfair_dismissal',incidentDate:'${d}'},[],0).nextSteps[0].refer`), want, d + ': refer first when time is short');
 ok(!run(`CaseStrength.compute({disputeKey:'unfair_dismissal',incidentDate:'2026-11-28',referredAt:1},[],0).nextSteps[0].refer`), 'not after it was referred');
+
+console.log('\nDay strip');
+const strip = (from) => run(`(()=>{const b=[...dayStrip('${from}',Deadline.compute('unfair_dismissal','${from}')).matchAll(/<i [^>]*class="(\\w*)"/g)].map(m=>m[1]);return [b.length,b.filter(x=>x==='past').length,b.indexOf('today'),b.filter(x=>x==='over').length]})()`);
+eq(strip('2026-12-22'), [30, 0, 0, 0], 'dismissed today: the first block is today');
+eq(strip('2026-12-05'), [30, 16, 16, 0], '17 of 30 days gone: 16 blocks full, then today');
+eq(strip('2026-10-05'), [30, 0, -1, 30], 'time limit passed: all blocks show it');
 close(); summary();
