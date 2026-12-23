@@ -31,7 +31,7 @@ function mockFetch({ claudeModels = [], geminiModels = [], reply = '{"text":"You
   };
 }
 
-const M = require('../netlify/functions/_shared/models.js');
+const M = require('../netlify/lib/models.js');
 
 console.log('\nPickers');
 ok(M.pickGemini(['gemini-2.5-flash', 'gemini-3.6-flash', 'gemini-3.6-flash-lite', 'gemini-3.8-flash-preview']) === 'gemini-3.6-flash', 'pickGemini → highest stable Flash, ignores lite/preview');
@@ -62,10 +62,10 @@ console.log('\nai.js end-to-end (live path, not simulation)');
 delete process.env.CLAUDE_MODEL;
 M._reset(); calls.length = 0;
 mockFetch({ claudeModels: ['claude-haiku-5-6'], geminiModels: ['gemini-3.6-flash'] });
-const { handler } = require('../netlify/functions/ai.js');
+const { handler } = require('../netlify/lib/ai.js');
 const r = await handler({ httpMethod: 'POST', headers: { origin: 'https://mylabourrights.co.za', 'x-nf-client-connection-ip': '9.9.9.9' },
   body: JSON.stringify({ userText: 'I was dismissed on 1 October without a hearing, do I have a case at the CCMA?', persona: 'FORMAT…',
-    caseContext: { disputeKey: 'unfair_dismissal', deadlineStatus: 'missed', daysToDeadline: -13, docCount: 1, strength: 40 } }) });
+    caseContext: { disputeKey: 'unfair_dismissal', deadlineStatus: 'missed', daysToDeadline: -13, docCount: 1 } }) });
 const out = JSON.parse(r.body);
 ok(!out.fallback && out.text && out.model, 'ai.js returns a real model answer (' + out.provider + ' / ' + out.model + ')');
 ok(r.headers['Access-Control-Allow-Origin'] === 'https://mylabourrights.co.za', 'CORS allows the real mylabourrights.co.za domain');
@@ -76,7 +76,7 @@ ok(!/CaseEngine\.persona\(c\)/.test(html) && /CaseEngine\.persona\(caseObj\)/.te
 const toml = readFileSync(new URL('../netlify.toml', import.meta.url), 'utf8');
 ok(/\[functions\."model-check"\][\s\S]*schedule\s*=/.test(toml), 'model-check is scheduled in netlify.toml');
 for (const f of ['ai.js', 'blog.js']) {
-  const src = readFileSync(new URL('../netlify/functions/' + f, import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../netlify/lib/' + f, import.meta.url), 'utf8');
   ok(!/gemini-1\.5|claude-3-5-haiku/.test(src), f + ' has no hard-coded retired model IDs');
 }
 

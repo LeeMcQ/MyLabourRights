@@ -20,29 +20,7 @@
      PAYFAST_MODE        - 'sandbox' or 'live'
    ============================================================ */
 
-const crypto = require('crypto');
-
-function buildSignature(data, passphrase) {
-  let str = Object.keys(data)
-    .filter(k => k !== 'signature' && data[k] !== '' && data[k] != null)
-    .map(k => `${k}=${encodeURIComponent(String(data[k]).trim()).replace(/%20/g, '+')}`)
-    .join('&');
-  if (passphrase) {
-    str += `&passphrase=${encodeURIComponent(passphrase.trim()).replace(/%20/g, '+')}`;
-  }
-  return crypto.createHash('md5').update(str).digest('hex');
-}
-
-/* parse the urlencoded body PayFast sends */
-function parseBody(raw) {
-  const out = {};
-  (raw || '').split('&').forEach(pair => {
-    const [k, v] = pair.split('=');
-    if (k) out[decodeURIComponent(k)] = decodeURIComponent((v || '').replace(/\+/g, ' '));
-  });
-  return out;
-}
-
+const { parseITN, validITN } = require('./payfast');
 
 async function validateWithPayFast(rawBody, mode) {
   const host = mode === 'live' ? 'https://www.payfast.co.za' : 'https://sandbox.payfast.co.za';
@@ -59,12 +37,12 @@ exports.handler = async (event, _ctx, deps = {}) => {
   if (event.httpMethod !== 'POST') return ok;
   try {
     const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString() : (event.body || '');
-    const data = parseBody(raw);
+    const itn = parseITN(raw), data = itn.data;
     const PASS = process.env.PAYFAST_PASSPHRASE || '';
     const MODE = process.env.PAYFAST_MODE || 'sandbox';
 
     // 1. signature is REQUIRED and must match
-    if (!data.signature || data.signature !== buildSignature(data, PASS)) {
+    if (!validITN(itn, PASS)) {
       console.warn('PayFast ITN: missing/invalid signature — ignored'); return ok;
     }
     // 2. merchant must be ours
@@ -73,23 +51,25 @@ exports.handler = async (event, _ctx, deps = {}) => {
     }
     // 3. server-to-server validation with PayFast
     const validate = deps.validate || validateWithPayFast;
-    if (!(await validate(raw.replace(/&signature=[^&]*/, '').replace(/^signature=[^&]*&?/, ''), MODE))) {
+    if (!(await validate(itn.paramString, MODE))) {
       console.warn('PayFast ITN: postback validation failed'); return ok;
     }
     if (data.payment_status !== 'COMPLETE') return ok;
 
     const caseId = String(data.m_payment_id || '');
-    const store = deps.store || require('@netlify/blobs').getStore('payments');
-    const pending = await store.get(caseId, { type: 'json' }).catch(() => null);
+    const store = deps.store || (globalThis.__mlrBlobs || require('@netlify/blobs')).getStore('payments');
+    const pending = await store.get(caseId, { type: 'json' });
     // 4. amount must match what pay.js asked for
     if (!pending || Math.abs(Number(pending.amount) - Number(data.amount_gross)) > 0.01) {
       console.warn('PayFast ITN: unknown case or amount mismatch', caseId); return ok;
     }
+    if (pending.pfPaymentId === data.pf_payment_id && pending.paid) return ok;   // a repeat of one we have
     await store.setJSON(caseId, { ...pending, paid: true, pfPaymentId: data.pf_payment_id, paidAt: Date.now() });
     console.log('PayFast ITN CONFIRMED', caseId);
     return ok;
   } catch (err) {
+    // Storage or network trouble: a non-200 answer makes PayFast try again later.
     console.error('PayFast ITN error:', err);
-    return ok;
+    return { statusCode: 500, body: '' };
   }
 };
