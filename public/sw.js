@@ -2,12 +2,12 @@
    MyLabourRights — Service Worker
    App shell: network first (a new deploy shows on the next visit), with the
    cached copy when offline or when the network takes over 3 seconds.
-   Static assets: cache-first. Google Fonts: stale-while-revalidate.
+   Static assets: cache-first. Fonts: stale-while-revalidate.
    AI/payment API: network-only with graceful offline fallback.
    Bump CACHE_VERSION whenever you deploy a new build.
    ============================================================ */
 
-const CACHE_VERSION = 'mlr-v6';
+const CACHE_VERSION = 'mlr-v7';
 const SHELL_CACHE   = CACHE_VERSION + '-shell';
 const FONT_CACHE    = CACHE_VERSION + '-fonts';
 const DATA_CACHE    = CACHE_VERSION + '-data';
@@ -20,6 +20,7 @@ const CORE_ASSETS = [
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
   './icons/icon-maskable-512.png',
+  './fonts/fraunces-latin-opsz-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -50,7 +51,7 @@ const isShell = (url) =>
   (url.pathname === '/' || url.pathname.endsWith('/index.html'));
 
 const isFont = (url) =>
-  url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com');
+  (url.origin === location.origin && url.pathname.startsWith('/fonts/'));
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
@@ -61,11 +62,11 @@ self.addEventListener('fetch', (event) => {
 
   if (event.request.method !== 'GET') return;
 
-  /* ── Google Fonts — stale-while-revalidate ────────────────── */
+  /* ── Fonts — stale-while-revalidate ────────────────── */
   if (isFont(url)) {
     event.respondWith(
       caches.open(FONT_CACHE).then((cache) =>
-        cache.match(event.request).then((cached) => {
+        caches.match(event.request).then((cached) => {
           const fresh = fetch(event.request).then((res) => {
             if (res && res.status === 200) cache.put(event.request, res.clone());
             return res;
