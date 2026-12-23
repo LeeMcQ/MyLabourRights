@@ -45,6 +45,12 @@ for (const [t, w] of [['Hi', 'easy'], ['thank you Lee', 'easy'], ['What is conci
 
 console.log('\nNetlify wrappers');
 const adapt = require('../netlify/lib/adapt.js');
+{
+  // Storage must be imported at the top of every function, or Netlify leaves it out of the bundle.
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../netlify/functions/', import.meta.url);
+  for (const f of readdirSync(dir)) ok(/^import '\.\.\/lib\/blobs\.mjs';/.test(readFileSync(new URL(f, dir), 'utf8')), f + ' bundles Netlify Blobs');
+}
 const res = await adapt(async (e) => ({ statusCode: 201, headers: { 'X-A': e.queryStringParameters.q + e.headers['x-nf-client-connection-ip'] }, body: e.body }))(new Request('https://x.co/?q=1', { method: 'POST', body: 'hey' }), { ip: '2.2.2.2' });
 eq([res.status, res.headers.get('x-a'), await res.text()], [201, '12.2.2.2', 'hey'], 'request and response are converted');
 for (const f of fs.readdirSync(new URL('../netlify/functions/', import.meta.url))) ok(typeof (await import('../netlify/functions/' + f)).default === 'function', f + ' loads');

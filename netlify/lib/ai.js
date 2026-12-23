@@ -205,7 +205,7 @@ function rateLimitedMemory(ip) {
 async function rateLimited(ip) {
   let store;
   try {
-    const { getStore } = require('@netlify/blobs');
+    const { getStore } = (globalThis.__mlrBlobs || require('@netlify/blobs'));
     store = getStore('rate-limits');
   } catch {
     // @netlify/blobs not available (local dev or older runtime)

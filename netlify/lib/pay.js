@@ -77,7 +77,7 @@ exports.handler = async (event, _ctx, deps = {}) => {
   const serverAmount = PRICES[caseType];
   const safeReturn = (typeof returnUrl === 'string' && (returnUrl === SITE || returnUrl.startsWith(SITE + '/'))) ? returnUrl.split('?')[0] : SITE + '/';
   try {
-    const store = deps.store || require('@netlify/blobs').getStore('payments');
+    const store = deps.store || (globalThis.__mlrBlobs || require('@netlify/blobs')).getStore('payments');
     const old = await store.get(caseId, { type: 'json' });
     // keep the last confirmed payment, so starting a renewal can never lock a paid case
     await store.setJSON(caseId, { ...(old && old.paid ? old : { paid: false }), caseType, amount: serverAmount, createdAt: Date.now() });

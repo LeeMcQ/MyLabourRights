@@ -57,7 +57,7 @@ exports.handler = async (event, _ctx, deps = {}) => {
     if (data.payment_status !== 'COMPLETE') return ok;
 
     const caseId = String(data.m_payment_id || '');
-    const store = deps.store || require('@netlify/blobs').getStore('payments');
+    const store = deps.store || (globalThis.__mlrBlobs || require('@netlify/blobs')).getStore('payments');
     const pending = await store.get(caseId, { type: 'json' });
     // 4. amount must match what pay.js asked for
     if (!pending || Math.abs(Number(pending.amount) - Number(data.amount_gross)) > 0.01) {

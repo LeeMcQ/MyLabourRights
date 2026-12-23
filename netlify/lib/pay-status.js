@@ -5,7 +5,7 @@ exports.handler = async (event, _ctx, deps = {}) => {
   const caseId = ((event.queryStringParameters || {}).caseId || '').slice(0, 80);
   if (!/^[A-Za-z0-9_-]+$/.test(caseId)) return { statusCode: 400, headers, body: '{"error":"caseId"}' };
   try {
-    const store = deps.store || require('@netlify/blobs').getStore('payments');
+    const store = deps.store || (globalThis.__mlrBlobs || require('@netlify/blobs')).getStore('payments');
     const rec = await store.get(caseId, { type: 'json' });
     return { statusCode: 200, headers, body: JSON.stringify({ paid: !!(rec && rec.paid), paidAt: rec && rec.paidAt || null }) };
   } catch (e) {
